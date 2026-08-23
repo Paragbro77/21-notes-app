@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes App</title>
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--text:#e2e8f0;--muted:#94a3b8;--accent:#6366f1;--cyan:#22d3ee;}
+  *{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}
+  body{background:var(--bg);color:var(--text);min-height:100vh;padding:24px 16px;}
+  .wrap{max-width:900px;margin:0 auto;background:var(--card);border-radius:16px;
+        box-shadow:0 10px 30px rgba(0,0,0,.35);overflow:hidden;height:calc(100vh - 48px);
+        display:flex;flex-direction:column;}
+  header{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid #334155;}
+  header h1{font-size:1.2rem;font-weight:800;
+     background:linear-gradient(90deg,var(--accent),var(--cyan));
+     -webkit-background-clip:text;background-clip:text;color:transparent;}
+  header .count{font-size:.8rem;color:var(--muted);margin-right:auto;}
+  #search{flex:1;max-width:220px;background:#0b1220;border:1px solid #334155;border-radius:999px;
+          padding:7px 14px;color:var(--text);font-size:.85rem;outline:none;transition:border-color .15s;}
+  #search:focus{border-color:var(--accent);}
+  #new{background:linear-gradient(135deg,var(--accent),var(--cyan));border:0;border-radius:999px;
+       color:#fff;font-weight:700;font-size:.85rem;padding:8px 18px;cursor:pointer;transition:filter .12s;}
+  #new:hover{filter:brightness(1.15);}
+  main{flex:1;display:flex;min-height:0;}
+  aside{width:250px;min-width:200px;border-right:1px solid #334155;overflow:auto;padding:10px;}
+  .note-item{padding:11px 13px;border-radius:10px;cursor:pointer;margin-bottom:6px;transition:background .12s;}
+  .note-item:hover{background:#0b1220;}
+  .note-item.sel{background:rgba(99,102,241,.18);box-shadow:inset 0 0 0 1px var(--accent);}
+  .note-item h3{font-size:.9rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .note-item p{font-size:.78rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px;}
+  .note-item time{font-size:.68rem;color:#64748b;display:block;margin-top:4px;}
+  section{flex:1;display:flex;flex-direction:column;padding:18px 22px;min-width:0;}
+  #title{background:none;border:0;color:var(--text);font-size:1.35rem;font-weight:700;outline:none;
+         border-bottom:1px solid #334155;padding-bottom:10px;margin-bottom:12px;width:100%;}
+  #body{flex:1;background:none;border:0;color:var(--text);resize:none;outline:none;font-size:.95rem;
+        line-height:1.6;font-family:inherit;width:100%;}
+  .edbar{display:flex;justify-content:space-between;align-items:center;margin-top:10px;}
+  #saved{font-size:.75rem;color:#64748b;}
+  #del{background:none;border:1px solid #334155;color:#f87171;border-radius:8px;font-size:.8rem;
+       padding:6px 14px;cursor:pointer;opacity:0;pointer-events:none;transition:all .15s;}
+  #del.show{opacity:1;pointer-events:auto;}
+  #del:hover{background:rgba(248,113,113,.1);}
+  .placeholder{margin:auto;text-align:center;color:#475569;font-size:.95rem;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Notes</h1>
+    <span class="count" id="count">0 notes</span>
+    <input id="search" placeholder="Search notes...">
+    <button id="new">+ New note</button>
+  </header>
+  <main>
+    <aside id="list"></aside>
+    <section id="editor">
+      <div class="placeholder" id="ph">Select a note or create a new one.</div>
+      <div id="formWrap" style="display:none;flex:1;display:flex;flex-direction:column;">
+        <input id="title" placeholder="Note title" maxlength="80">
+        <textarea id="body" placeholder="Start writing..."></textarea>
+        <div class="edbar">
+          <span id="saved"></span>
+          <button id="del">Delete note</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+const KEY="notes-v2";
+let notes=[],sel=null,saveT=null;
+try{notes=JSON.parse(localStorage.getItem(KEY))||[];}catch(e){notes=[];}
+const el=id=>document.getElementById(id);
+function persist(){
+  try{localStorage.setItem(KEY,JSON.stringify(notes));}catch(e){}
+}
+function current(){return notes.find(n=>n.id===sel);}
+function renderList(){
+  const q=(el("search").value||"").toLowerCase();
+  const listEl=el("list");
+  listEl.innerHTML="";
+  const shown=notes.filter(n=>!q||(n.title+" "+n.body).toLowerCase().includes(q));
+  if(!shown.length){
+    const d=document.createElement("div");
+    d.className="placeholder";
+    d.textContent=q?"No notes match your search.":"No notes yet. Create your first one.";
+    listEl.appendChild(d);
+  }
+  shown.forEach(n=>{
+    const div=document.createElement("div");
+    div.className="note-item"+(n.id===sel?" sel":"");
+    const t=document.createElement("h3");
+    t.textContent=n.title||"Untitled";
+    const p=document.createElement("p");
+    p.textContent=n.body.replace(/\s+/g," ").slice(0,60)||"Empty note";
+    const time=document.createElement("time");
+    time.textContent=new Date(n.updated).toLocaleString();
+    div.append(t,p,time);
+    div.onclick=()=>select(n.id);
+    listEl.appendChild(div);
+  });
+  el("count").textContent=notes.length+(notes.length===1?" note":" notes");
+}
+function select(id){
+  sel=id;
+  const n=current();
+  el("ph").style.display="none";
+  el("formWrap").style.display="flex";
+  el("del").classList.add("show");
+  el("title").value=n?n.title:"";
+  el("body").value=n?n.body:"";
+  el("saved").textContent="";
+  renderList();
+}
+function blankState(){
+  sel=null;
+  el("ph").style.display="block";
+  el("ph").textContent=notes.length?"Select a note from the left.":"Nothing here yet - hit + New note.";
+  el("formWrap").style.display="none";
+  el("del").classList.remove("show");
+  renderList();
+}
+el("new").onclick=()=>{
+  const n={id:Date.now()+Math.random(),title:"",body:"",updated:Date.now()};
+  notes.unshift(n);
+  persist();select(n.id);
+  el("title").focus();
+};
+function queueSave(){
+  clearTimeout(saveT);
+  saveT=setTimeout(()=>{
+    const n=current();
+    if(!n)return;
+    n.title=el("title").value;
+    n.body=el("body").value;
+    n.updated=Date.now();
+    persist();
+    renderList();
+    el("saved").textContent="Saved";
+    setTimeout(()=>{if(el("saved").textContent==="Saved")el("saved").textContent="";},1200);
+  },350);
+}
+el("title").addEventListener("input",queueSave);
+el("body").addEventListener("input",queueSave);
+el("search").addEventListener("input",renderList);
+el("del").onclick=()=>{
+  notes=notes.filter(n=>n.id!==sel);
+  persist();
+  blankState();
+};
+blankState();
+</script>
+</body>
+</html>
